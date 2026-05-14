@@ -6,6 +6,8 @@ from temporalio import activity
 
 from models import PodIssue, Diagnosis, HealResult
 
+from activities.policy_engine import validate_namespace
+from activities.audit_logger import write_audit_log
 
 def _init_k8s():
     """Initialize Kubernetes client. Tries in-cluster first, falls back to kubeconfig."""
@@ -235,6 +237,28 @@ async def execute_fix(diagnosis: Diagnosis) -> HealResult:
     pod_name = diagnosis.pod_name
     action = diagnosis.action
     namespace = diagnosis.namespace
+    # Safety check before touching cluster
+    allowed, reason = validate_namespace(namespace)
+
+    if not allowed:
+        activity.logger.warning(
+           f"Policy blocked fix for '{pod_name}': {reason}"
+    )
+
+        write_audit_log({
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "action": action,
+            "status": "blocked",
+            "reason": reason,
+    })
+
+        return HealResult(
+            pod_name=pod_name,
+            success=False,
+            action_taken="blocked_by_policy",
+            details=reason,
+    )
 
     activity.logger.info(f"Executing fix for '{pod_name}': action={action}")
 
@@ -261,6 +285,13 @@ async def execute_fix(diagnosis: Diagnosis) -> HealResult:
     if action == "restart_pod":
         v1.delete_namespaced_pod(name=pod_name, namespace=namespace)
         activity.logger.info(f"Deleted pod '{pod_name}' (will be recreated by deployment)")
+        write_audit_log({
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "action": action,
+            "status": "success",
+            "details": "Pod deleted for restart",
+})
         return HealResult(
             pod_name=pod_name,
             success=True,
@@ -291,6 +322,13 @@ async def execute_fix(diagnosis: Diagnosis) -> HealResult:
             name=deployment_name, namespace=namespace, body=patch
         )
         activity.logger.info(f"Patched deployment '{deployment_name}' image to '{correct_image}'")
+        write_audit_log({
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "action": action,
+            "status": "success",
+            "details": f"Image changed to {correct_image}",
+})
         return HealResult(
             pod_name=pod_name,
             success=True,
@@ -316,6 +354,13 @@ async def execute_fix(diagnosis: Diagnosis) -> HealResult:
             name=deployment_name, namespace=namespace, body=patch
         )
         activity.logger.info(f"Patched deployment '{deployment_name}' memory limit to '{memory}'")
+        write_audit_log({
+            "pod_name": pod_name,
+            "namespace": namespace,
+            "action": action,
+            "status": "success",
+            "details": f"Memory changed to {memory}",
+})
         return HealResult(
             pod_name=pod_name,
             success=True,

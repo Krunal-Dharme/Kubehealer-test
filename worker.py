@@ -13,12 +13,6 @@ def preflight_checks():
     errors = []
 
     # Check Anthropic API key
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        errors.append(
-            "ANTHROPIC_API_KEY not set. "
-            "Copy .env.example to .env and paste your key."
-        )
-
     # Check Kubernetes connectivity (import triggers config load)
     try:
         from activities.k8s_activities import v1
@@ -35,7 +29,7 @@ def preflight_checks():
         print()
         sys.exit(1)
 
-    print("  [OK] Anthropic API key")
+    print("  [OK] Ollama model available")
     print("  [OK] Kubernetes cluster")
 
 

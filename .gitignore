@@ -3,3 +3,11 @@
 __pycache__/
 *.pyc
 SPEAKER_NOTES.md
+venv/
+__pycache__/
+*.pyc
+.env
+.temporalio/
+.idea/
+.vscode/
+*.log
